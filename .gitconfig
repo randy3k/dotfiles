@@ -2,7 +2,13 @@
     name = Randy Lai
     email = randy.cs.lai@gmail.com
 [github]
-    user = randy3k    
+    user = randy3k
+[commit]
+    gpgsign = true
+[tag]
+    gpgsign = true
+[gpg]
+    format = ssh
 [include]
     path = .gitlocal
 [alias]
