@@ -15,7 +15,7 @@ usage() {
 Usage: install.sh [options]
 
 Options:
-  --profile <full|devbox>   Sparse-checkout profile (default: full on macOS, devbox on Linux)
+  --profile <name>          Sparse-checkout profile (default: macos on macOS, devbox on Linux)
   --ssh                     Force SSH remote URL
   --https                   Force HTTPS remote URL
   -y, --yes                 Non-interactive mode (accept defaults)
@@ -60,7 +60,7 @@ fi
 
 default_profile() {
     if [[ "$(uname -s)" == "Darwin" ]]; then
-        echo "full"
+        echo "macos"
     else
         echo "devbox"
     fi
@@ -69,15 +69,15 @@ default_profile() {
 if [[ -z "$PROFILE" ]]; then
     PROFILE="$(default_profile)"
     if [[ "$ASSUME_YES" -eq 0 && -t 0 ]]; then
-        read -r -p "Select dotfiles profile [full/devbox] (default: $PROFILE): " reply
+        read -r -p "Select dotfiles profile [macos/devbox] (default: $PROFILE): " reply
         if [[ -n "$reply" ]]; then
             PROFILE="$reply"
         fi
     fi
 fi
 
-if [[ "$PROFILE" != "full" && "$PROFILE" != "devbox" ]]; then
-    echo "Error: invalid profile '$PROFILE' (expected 'full' or 'devbox')." >&2
+if [[ ! "$PROFILE" =~ ^[a-zA-Z0-9._-]+$ ]]; then
+    echo "Error: invalid profile name '$PROFILE'." >&2
     exit 1
 fi
 
@@ -174,7 +174,4 @@ bash "$HOME/.config/dotfiles/profile_init.sh"
 echo ""
 echo "Done! Dotfiles installed with profile '$PROFILE'."
 echo "  - Run 'dot doctor' to verify setup."
-if [[ ! -f "$HOME/.gitlocal" ]]; then
-    echo "  - Tip: create ~/.gitlocal from ~/.config/dotfiles/templates/ for machine-local git settings (signing key, credentials)."
-fi
 echo "  - Start a new shell or run: source ~/.profile"

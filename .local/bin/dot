@@ -13,7 +13,7 @@ print_help() {
 dot — safe wrapper around the bare dotfiles repo (~/.dotfiles -> $HOME)
 
 Custom subcommands:
-  dot profile [show|list|<name>]   Show, list, or switch sparse-checkout profile (full|devbox)
+  dot profile [show|list|<name>]   Show, list, or switch sparse-checkout profile (macos|devbox)
   dot scripts                      List available setup scripts
   dot run <script> [args...]       Run a script from ~/.config/dotfiles/scripts/
   dot cat <script>                 Print a script from ~/.config/dotfiles/scripts/
@@ -152,21 +152,21 @@ cmd_doctor() {
     if [[ "$(dot_git config --local --get core.sparseCheckout 2>/dev/null || true)" == "true" && -f "$DOTFILES_DIR/info/sparse-checkout" ]]; then
         pass "sparse-checkout enabled (profile: ${profile:-custom})"
     else
-        fail "sparse-checkout not enabled (run: dot profile full  or  dot profile devbox)"
+        fail "sparse-checkout not enabled (run: dot profile macos  or  dot profile devbox)"
     fi
 
     # Verify host-owned/local files are NOT tracked
     local tracked_host=()
     local f
-    for f in .bashrc .bash_profile .profile .gitlocal .gnupg/gpg-agent.conf; do
-        if (cd "$HOME" && dot_git ls-files --error-unmatch -- "$f" >/dev/null 2>&1); then
+    for f in .bashrc .bash_profile .profile .gitlocal .gnupg; do
+        if [[ -n "$(cd "$HOME" && dot_git ls-files -- "$f" 2>/dev/null)" ]]; then
             tracked_host+=("$f")
         fi
     done
     if [[ ${#tracked_host[@]} -eq 0 ]]; then
         pass "Host-owned/local files are not tracked in dotfiles.git"
     else
-        fail "Host-owned/local files still tracked: ${tracked_host[*]} (untrack with: dot rm --cached ${tracked_host[*]})"
+        fail "Host-owned/local files still tracked: ${tracked_host[*]} (untrack with: dot rm --cached -r ${tracked_host[*]})"
     fi
 
     # Verify host entrypoint hooks
@@ -185,7 +185,7 @@ cmd_doctor() {
     if [[ -f "$HOME/.gitlocal" ]]; then
         pass "~/.gitlocal present"
     else
-        fail "~/.gitlocal not found (templates available in $DOTFILES_CONFIG/templates/)"
+        echo "[INFO] ~/.gitlocal not present (optional; use for machine-local signing/credentials)"
     fi
 
     echo ""

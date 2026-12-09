@@ -37,6 +37,7 @@
     enabled = true
 [core]
     ignorecase = false
+    excludesfile = ~/.gitignore
 [init]
     defaultBranch = main
 [merge]
