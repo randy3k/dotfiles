@@ -13,13 +13,11 @@ print_help() {
 dot — safe wrapper around the bare dotfiles repo (~/.dotfiles -> $HOME)
 
 Custom subcommands:
-  dot profile [show|list|<name>]   Show, list, or switch sparse-checkout profile (macos|devbox)
-  dot scripts                      List available setup scripts
-  dot run <script> [args...]       Run a script from ~/.config/dotfiles/scripts/
-  dot cat <script>                 Print a script from ~/.config/dotfiles/scripts/
-  dot init-profile                 Idempotently wire ~/.profile, ~/.bash_profile, ~/.bashrc
-  dot doctor                       Verify bare-repo config, upstream tracking, and host hooks
-  dot help                         Show this help
+  dot profile [--list | <name>]                 Show, list, or switch sparse-checkout profile
+  dot run [--list | --cat <script> | <script>]  List, inspect, or run scripts in ~/.config/dotfiles/scripts/
+  dot init-profile                              Idempotently wire ~/.profile, ~/.bash_profile, ~/.bashrc
+  dot doctor                                    Verify bare-repo config, upstream tracking, and host hooks
+  dot help                                      Show this help
 
 Safety guardrails (blocked against $HOME):
   cl / clean                       Refused (would delete untracked files in $HOME)
@@ -31,7 +29,7 @@ All other arguments are passed directly to:
 EOF
 }
 
-cmd_scripts() {
+list_scripts() {
     local dir="$DOTFILES_CONFIG/scripts"
     if [[ ! -d "$dir" ]]; then
         echo "No scripts directory found at $dir" >&2
@@ -41,11 +39,25 @@ cmd_scripts() {
 }
 
 cmd_run() {
+    local mode="run"
     local name="${1:-}"
+    case "$name" in
+        ""|-l|--list)
+            list_scripts
+            return 0
+            ;;
+        --cat)
+            mode="cat"
+            shift
+            name="${1:-}"
+            ;;
+        --)
+            shift
+            name="${1:-}"
+            ;;
+    esac
     if [[ -z "$name" ]]; then
-        echo "Usage: dot run <script> [args...]" >&2
-        echo "Available scripts:" >&2
-        cmd_scripts >&2
+        echo "Usage: dot run [--list | --cat <script> | <script> [args...]]" >&2
         exit 1
     fi
     shift
@@ -54,36 +66,26 @@ cmd_run() {
         echo "dot: script not found: $script" >&2
         exit 1
     fi
-    bash "$script" "$@"
-}
-
-cmd_cat() {
-    local name="${1:-}"
-    if [[ -z "$name" ]]; then
-        echo "Usage: dot cat <script>" >&2
-        exit 1
+    if [[ "$mode" == "cat" ]]; then
+        cat "$script"
+    else
+        bash "$script" "$@"
     fi
-    local script="$DOTFILES_CONFIG/scripts/${name}.sh"
-    if [[ ! -f "$script" ]]; then
-        echo "dot: script not found: $script" >&2
-        exit 1
-    fi
-    cat "$script"
 }
 
 cmd_profile() {
-    local action="${1:-show}"
+    local action="${1:-}"
     local profiles_dir="$DOTFILES_CONFIG/profiles"
 
     case "$action" in
-        list)
+        -l|--list)
             if [[ ! -d "$profiles_dir" ]]; then
                 echo "No profiles directory found at $profiles_dir" >&2
                 exit 1
             fi
             (cd "$profiles_dir" && ls -1 | sort)
             ;;
-        show)
+        "")
             local current
             current="$(dot_git config --local --get dotfiles.profile 2>/dev/null || echo '(unset)')"
             echo "Active profile: $current"
@@ -94,10 +96,14 @@ cmd_profile() {
             fi
             ;;
         *)
+            if [[ "$action" == "--" ]]; then
+                shift
+                action="${1:-}"
+            fi
             local profile_file="$profiles_dir/$action"
-            if [[ ! -f "$profile_file" ]]; then
+            if [[ -z "$action" || ! -f "$profile_file" ]]; then
                 echo "dot: unknown profile '$action'. Available profiles:" >&2
-                cmd_profile list >&2
+                cmd_profile --list >&2
                 exit 1
             fi
             dot_git config --local core.sparseCheckout true
@@ -290,19 +296,9 @@ case "$1" in
         print_help
         exit 0
         ;;
-    scripts)
-        shift
-        cmd_scripts "$@"
-        exit 0
-        ;;
     run)
         shift
         cmd_run "$@"
-        exit 0
-        ;;
-    cat)
-        shift
-        cmd_cat "$@"
         exit 0
         ;;
     profile)

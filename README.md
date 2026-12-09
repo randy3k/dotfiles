@@ -16,13 +16,14 @@ Options:
 ## Usage
 
 ```bash
-dot st                    # status of tracked dotfiles
-dot pull                  # pull updates (rebase enabled)
-dot doctor                # verify repo config, tracking branch, and host hooks
-dot profile [macos|devbox]
-dot scripts               # list setup scripts in ~/.config/dotfiles/scripts/
-dot run zsh-plugins       # run a setup script
-dot help                  # show custom subcommands and blocked commands
+dot st                        # status of tracked dotfiles
+dot pull                      # pull updates (rebase enabled)
+dot doctor                    # verify repo config, tracking branch, and host hooks
+dot profile [--list | <name>] # show, list, or switch sparse-checkout profile
+dot run --list                # list setup scripts in ~/.config/dotfiles/scripts/
+dot run --cat zsh-plugins     # inspect a setup script
+dot run zsh-plugins           # run a setup script
+dot help                      # show custom subcommands and blocked commands
 ```
 
 ### Design Notes
