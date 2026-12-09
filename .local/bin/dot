@@ -13,7 +13,7 @@ print_help() {
 dot — safe wrapper around the bare dotfiles repo (~/.dotfiles -> $HOME)
 
 Custom subcommands:
-  dot profile [show|list|<name>]   Show, list, or switch sparse-checkout profile (full|devbook)
+  dot profile [show|list|<name>]   Show, list, or switch sparse-checkout profile (full|devbox)
   dot scripts                      List available setup scripts
   dot run <script> [args...]       Run a script from ~/.config/dotfiles/scripts/
   dot cat <script>                 Print a script from ~/.config/dotfiles/scripts/
@@ -152,7 +152,7 @@ cmd_doctor() {
     if [[ "$(dot_git config --local --get core.sparseCheckout 2>/dev/null || true)" == "true" && -f "$DOTFILES_DIR/info/sparse-checkout" ]]; then
         pass "sparse-checkout enabled (profile: ${profile:-custom})"
     else
-        fail "sparse-checkout not enabled (run: dot profile full  or  dot profile devbook)"
+        fail "sparse-checkout not enabled (run: dot profile full  or  dot profile devbox)"
     fi
 
     # Verify host-owned/local files are NOT tracked

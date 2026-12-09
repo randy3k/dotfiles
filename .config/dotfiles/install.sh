@@ -15,7 +15,7 @@ usage() {
 Usage: install.sh [options]
 
 Options:
-  --profile <full|devbook>  Sparse-checkout profile (default: full on macOS, devbook on Linux)
+  --profile <full|devbox>   Sparse-checkout profile (default: full on macOS, devbox on Linux)
   --ssh                     Force SSH remote URL
   --https                   Force HTTPS remote URL
   -y, --yes                 Non-interactive mode (accept defaults)
@@ -62,22 +62,22 @@ default_profile() {
     if [[ "$(uname -s)" == "Darwin" ]]; then
         echo "full"
     else
-        echo "devbook"
+        echo "devbox"
     fi
 }
 
 if [[ -z "$PROFILE" ]]; then
     PROFILE="$(default_profile)"
     if [[ "$ASSUME_YES" -eq 0 && -t 0 ]]; then
-        read -r -p "Select dotfiles profile [full/devbook] (default: $PROFILE): " reply
+        read -r -p "Select dotfiles profile [full/devbox] (default: $PROFILE): " reply
         if [[ -n "$reply" ]]; then
             PROFILE="$reply"
         fi
     fi
 fi
 
-if [[ "$PROFILE" != "full" && "$PROFILE" != "devbook" ]]; then
-    echo "Error: invalid profile '$PROFILE' (expected 'full' or 'devbook')." >&2
+if [[ "$PROFILE" != "full" && "$PROFILE" != "devbox" ]]; then
+    echo "Error: invalid profile '$PROFILE' (expected 'full' or 'devbox')." >&2
     exit 1
 fi
 

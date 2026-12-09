@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Idempotently wire host-owned shell entrypoints to shared dotfiles modules.
 # Host-owned files (~/.profile, ~/.bash_profile, ~/.bashrc) are intentionally
-# NOT tracked in dotfiles.git so devbook/OS customizations are preserved.
+# NOT tracked in dotfiles.git so devbox/OS customizations are preserved.
 
 # ~/.profile (POSIX sh compatible)
 touch "$HOME/.profile"

@@ -1,4 +1,4 @@
-# Machine-local Git configuration for Linux / devbook (untracked).
+# Machine-local Git configuration for Linux / devbox (untracked).
 # Copy to ~/.gitlocal and customize as needed.
 
 [core]
