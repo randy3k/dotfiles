@@ -1,0 +1,323 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+DOTFILES_DIR="${DOTFILES_DIR:-$HOME/.dotfiles}"
+DOTFILES_CONFIG="${DOTFILES_CONFIG:-$HOME/.config/dotfiles}"
+
+dot_git() {
+    git --git-dir="$DOTFILES_DIR" --work-tree="$HOME" "$@"
+}
+
+print_help() {
+    cat <<'EOF'
+dot — safe wrapper around the bare dotfiles repo (~/.dotfiles -> $HOME)
+
+Custom subcommands:
+  dot profile [show|list|<name>]   Show, list, or switch sparse-checkout profile (full|devbook)
+  dot scripts                      List available setup scripts
+  dot run <script> [args...]       Run a script from ~/.config/dotfiles/scripts/
+  dot cat <script>                 Print a script from ~/.config/dotfiles/scripts/
+  dot init-profile                 Idempotently wire ~/.profile, ~/.bash_profile, ~/.bashrc
+  dot doctor                       Verify bare-repo config, upstream tracking, and host hooks
+  dot help                         Show this help
+
+Safety guardrails (blocked against $HOME):
+  cl / clean                       Refused (would delete untracked files in $HOME)
+  qc / qf / add -A / add .         Refused (would stage everything in $HOME)
+  undo / reset --hard              Refused (can delete sparse-excluded files; use 'dot restore <file>')
+
+All other arguments are passed directly to:
+  git --git-dir=~/.dotfiles --work-tree=$HOME <args...>
+EOF
+}
+
+cmd_scripts() {
+    local dir="$DOTFILES_CONFIG/scripts"
+    if [[ ! -d "$dir" ]]; then
+        echo "No scripts directory found at $dir" >&2
+        exit 1
+    fi
+    (cd "$dir" && find . -type f -name '*.sh' | sed 's|^\./||; s|\.sh$||' | sort)
+}
+
+cmd_run() {
+    local name="${1:-}"
+    if [[ -z "$name" ]]; then
+        echo "Usage: dot run <script> [args...]" >&2
+        echo "Available scripts:" >&2
+        cmd_scripts >&2
+        exit 1
+    fi
+    shift
+    local script="$DOTFILES_CONFIG/scripts/${name}.sh"
+    if [[ ! -f "$script" ]]; then
+        echo "dot: script not found: $script" >&2
+        exit 1
+    fi
+    bash "$script" "$@"
+}
+
+cmd_cat() {
+    local name="${1:-}"
+    if [[ -z "$name" ]]; then
+        echo "Usage: dot cat <script>" >&2
+        exit 1
+    fi
+    local script="$DOTFILES_CONFIG/scripts/${name}.sh"
+    if [[ ! -f "$script" ]]; then
+        echo "dot: script not found: $script" >&2
+        exit 1
+    fi
+    cat "$script"
+}
+
+cmd_profile() {
+    local action="${1:-show}"
+    local profiles_dir="$DOTFILES_CONFIG/profiles"
+
+    case "$action" in
+        list)
+            if [[ ! -d "$profiles_dir" ]]; then
+                echo "No profiles directory found at $profiles_dir" >&2
+                exit 1
+            fi
+            (cd "$profiles_dir" && ls -1 | sort)
+            ;;
+        show)
+            local current
+            current="$(dot_git config --local --get dotfiles.profile 2>/dev/null || echo '(unset)')"
+            echo "Active profile: $current"
+            echo "core.sparseCheckout: $(dot_git config --local --get core.sparseCheckout 2>/dev/null || echo 'false')"
+            if [[ -f "$DOTFILES_DIR/info/sparse-checkout" ]]; then
+                echo "--- $DOTFILES_DIR/info/sparse-checkout ---"
+                cat "$DOTFILES_DIR/info/sparse-checkout"
+            fi
+            ;;
+        *)
+            local profile_file="$profiles_dir/$action"
+            if [[ ! -f "$profile_file" ]]; then
+                echo "dot: unknown profile '$action'. Available profiles:" >&2
+                cmd_profile list >&2
+                exit 1
+            fi
+            dot_git config --local core.sparseCheckout true
+            dot_git config --local core.sparseCheckoutCone false
+            dot_git config --local dotfiles.profile "$action"
+            mkdir -p "$DOTFILES_DIR/info"
+            cp "$profile_file" "$DOTFILES_DIR/info/sparse-checkout"
+            (cd "$HOME" && dot_git read-tree -mu HEAD)
+            echo "Switched dotfiles profile to '$action'."
+            ;;
+    esac
+}
+
+cmd_doctor() {
+    local ok=0
+    local warn=0
+
+    pass() { echo "[OK]   $1"; ok=$((ok + 1)); }
+    fail() { echo "[WARN] $1"; warn=$((warn + 1)); }
+
+    if [[ -d "$DOTFILES_DIR" ]]; then
+        pass "Bare repo exists at $DOTFILES_DIR"
+    else
+        fail "Bare repo missing at $DOTFILES_DIR"
+        return 1
+    fi
+
+    [[ "$(dot_git config --local --get status.showUntrackedFiles 2>/dev/null || true)" == "no" ]] \
+        && pass "status.showUntrackedFiles = no" \
+        || fail "status.showUntrackedFiles is not 'no' (run: dot config --local status.showUntrackedFiles no)"
+
+    [[ "$(dot_git config --local --get pull.rebase 2>/dev/null || true)" == "true" ]] \
+        && pass "pull.rebase = true" \
+        || fail "pull.rebase is not 'true' (run: dot config --local pull.rebase true)"
+
+    if dot_git config --local --get-all remote.origin.fetch 2>/dev/null | grep -Fq "refs/remotes/origin/*"; then
+        pass "remote.origin.fetch maps refs/remotes/origin/*"
+    else
+        fail "remote.origin.fetch missing (run: dot config --local remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*' && dot fetch origin)"
+    fi
+
+    local upstream
+    if upstream="$(dot_git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null)"; then
+        pass "Upstream tracking branch: $upstream"
+    else
+        fail "No upstream tracking branch set (run: dot branch --set-upstream-to=origin/master master)"
+    fi
+
+    local profile
+    profile="$(dot_git config --local --get dotfiles.profile 2>/dev/null || true)"
+    if [[ "$(dot_git config --local --get core.sparseCheckout 2>/dev/null || true)" == "true" && -f "$DOTFILES_DIR/info/sparse-checkout" ]]; then
+        pass "sparse-checkout enabled (profile: ${profile:-custom})"
+    else
+        fail "sparse-checkout not enabled (run: dot profile full  or  dot profile devbook)"
+    fi
+
+    # Verify host-owned/local files are NOT tracked
+    local tracked_host=()
+    local f
+    for f in .bashrc .bash_profile .profile .gitlocal .gnupg/gpg-agent.conf; do
+        if (cd "$HOME" && dot_git ls-files --error-unmatch -- "$f" >/dev/null 2>&1); then
+            tracked_host+=("$f")
+        fi
+    done
+    if [[ ${#tracked_host[@]} -eq 0 ]]; then
+        pass "Host-owned/local files are not tracked in dotfiles.git"
+    else
+        fail "Host-owned/local files still tracked: ${tracked_host[*]} (untrack with: dot rm --cached ${tracked_host[*]})"
+    fi
+
+    # Verify host entrypoint hooks
+    if [[ -f "$HOME/.bashrc" ]] && grep -Fq '.bashrc.d/init.bashrc' "$HOME/.bashrc"; then
+        pass "~/.bashrc sources ~/.bashrc.d/init.bashrc"
+    else
+        fail "~/.bashrc does not source ~/.bashrc.d/init.bashrc (run: dot init-profile)"
+    fi
+
+    if [[ -f "$HOME/.profile" ]] && grep -Fq '.profile.d/init.sh' "$HOME/.profile"; then
+        pass "~/.profile sources ~/.profile.d/init.sh"
+    else
+        fail "~/.profile does not source ~/.profile.d/init.sh (run: dot init-profile)"
+    fi
+
+    if [[ -f "$HOME/.gitlocal" ]]; then
+        pass "~/.gitlocal present"
+    else
+        fail "~/.gitlocal not found (templates available in $DOTFILES_CONFIG/templates/)"
+    fi
+
+    echo ""
+    echo "Summary: $ok passed, $warn warning(s)."
+    [[ "$warn" -eq 0 ]]
+}
+
+check_guardrails() {
+    # Find the git subcommand (skipping leading git global options)
+    local i=1
+    local subcmd=""
+    local subcmd_idx=0
+    local args=("$@")
+    local n=${#args[@]}
+
+    while (( i <= n )); do
+        local a="${args[$((i - 1))]}"
+        case "$a" in
+            -C|-c|--git-dir|--work-tree|--namespace|--super-prefix|--config-env)
+                i=$((i + 2))
+                continue
+                ;;
+            -*)
+                i=$((i + 1))
+                continue
+                ;;
+            *)
+                subcmd="$a"
+                subcmd_idx=$i
+                break
+                ;;
+        esac
+    done
+
+    case "$subcmd" in
+        cl|clean)
+            echo "dot: refusing to run '$subcmd' against \$HOME (could delete untracked files in your home directory)." >&2
+            exit 1
+            ;;
+        qc|qf)
+            echo "dot: refusing to run '$subcmd' (runs 'git add -A', which would stage everything in \$HOME)." >&2
+            echo "Stage explicit files with 'dot add <file>' or tracked changes with 'dot add -u'." >&2
+            exit 1
+            ;;
+        undo)
+            echo "dot: refusing to run 'undo' (git reset --hard) against \$HOME." >&2
+            echo "With sparse-checkout, 'reset --hard' can delete excluded files. Use 'dot restore <file>' instead." >&2
+            exit 1
+            ;;
+        reset)
+            local j
+            for (( j = subcmd_idx; j < n; j++ )); do
+                local arg="${args[$j]}"
+                [[ "$arg" == "--" ]] && break
+                if [[ "$arg" == "--hard" ]]; then
+                    echo "dot: refusing 'reset --hard' against \$HOME." >&2
+                    echo "Use 'dot restore <file>' to discard changes to specific tracked files." >&2
+                    exit 1
+                fi
+            done
+            ;;
+        add)
+            local past_dashdash=0
+            local j
+            for (( j = subcmd_idx; j < n; j++ )); do
+                local arg="${args[$j]}"
+                if [[ "$past_dashdash" -eq 0 ]]; then
+                    if [[ "$arg" == "--" ]]; then
+                        past_dashdash=1
+                        continue
+                    fi
+                    if [[ "$arg" == "--all" || "$arg" =~ ^-[^-]*A ]]; then
+                        echo "dot: refusing 'add $arg' against \$HOME (would stage untracked files/secrets)." >&2
+                        echo "Use 'dot add <file>' for new files or 'dot add -u' for already-tracked files." >&2
+                        exit 1
+                    fi
+                    [[ "$arg" == -* ]] && continue
+                fi
+                # Check if path resolves to $HOME
+                local resolved=""
+                if [[ -d "$arg" ]]; then
+                    resolved="$(cd "$arg" 2>/dev/null && pwd -P || true)"
+                fi
+                local home_real
+                home_real="$(cd "$HOME" && pwd -P)"
+                if [[ "$resolved" == "$home_real" ]]; then
+                    echo "dot: refusing to add entire \$HOME ('$arg'). Specify individual files instead." >&2
+                    exit 1
+                fi
+            done
+            ;;
+    esac
+}
+
+if [[ $# -eq 0 ]]; then
+    print_help
+    exit 0
+fi
+
+case "$1" in
+    help|--dot-help)
+        print_help
+        exit 0
+        ;;
+    scripts)
+        shift
+        cmd_scripts "$@"
+        exit 0
+        ;;
+    run)
+        shift
+        cmd_run "$@"
+        exit 0
+        ;;
+    cat)
+        shift
+        cmd_cat "$@"
+        exit 0
+        ;;
+    profile)
+        shift
+        cmd_profile "$@"
+        exit 0
+        ;;
+    init-profile)
+        bash "$DOTFILES_CONFIG/profile_init.sh"
+        exit 0
+        ;;
+    doctor)
+        cmd_doctor
+        exit $?
+        ;;
+esac
+
+check_guardrails "$@"
+exec git --git-dir="$DOTFILES_DIR" --work-tree="$HOME" "$@"

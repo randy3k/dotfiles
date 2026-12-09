@@ -213,4 +213,4 @@ if [ "$TERM" = "xterm-256color" ] && [ -z "$INSIDE_EMACS" ]; then
 fi
 
 # local zshrc
-[[ -e ~/.zshrc.local ]] && emulate sh -c 'source ~/.zshrc.local'
+[[ -e ~/.zshrc.local ]] && source ~/.zshrc.local

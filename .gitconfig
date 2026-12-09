@@ -3,12 +3,6 @@
     email = randy.cs.lai@gmail.com
 [github]
     user = randy3k
-[commit]
-    gpgsign = true
-[tag]
-    gpgsign = true
-[gpg]
-    format = ssh
 [include]
     path = .gitlocal
 [alias]
@@ -31,7 +25,7 @@
     squash = !sh -c 'git commit --squash=$(git rev-parse ${1:-HEAD})' -
     st = status -s
     unadd = restore --staged
-    undo = !read -r -p 'Are you sure? [y/N] ' response && bash -c \"test $response = 'y'\" && git reset --hard
+    undo = !read -r -p 'Are you sure? [y/N] ' response && [ \"$response\" = 'y' ] && git reset --hard
     unskip = update-index --no-skip-worktree
     upstream = rev-parse --abbrev-ref --symbolic-full-name @{u}
 [color]

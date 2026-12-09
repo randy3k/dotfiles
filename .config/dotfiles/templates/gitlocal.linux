@@ -1,0 +1,14 @@
+# Machine-local Git configuration for Linux / devbook (untracked).
+# Copy to ~/.gitlocal and customize as needed.
+
+[core]
+    excludesfile = ~/.gitignore
+# Uncomment if SSH signing key is configured on this machine:
+# [user]
+#     signingkey = ~/.ssh/id_ed25519.pub
+# [commit]
+#     gpgsign = true
+# [tag]
+#     gpgsign = true
+# [gpg]
+#     format = ssh

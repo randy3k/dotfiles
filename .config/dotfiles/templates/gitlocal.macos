@@ -1,0 +1,21 @@
+# Machine-local Git configuration for macOS (untracked).
+# Copy to ~/.gitlocal and adjust paths/keys for this machine.
+
+[core]
+    excludesfile = ~/.gitignore
+[credential]
+    helper = osxkeychain
+[user]
+    signingkey = ~/.ssh/id_ecdsa.pub
+[commit]
+    gpgsign = true
+[tag]
+    gpgsign = true
+[gpg]
+    format = ssh
+[credential "https://github.com"]
+    helper =
+    helper = !/opt/homebrew/bin/gh auth git-credential
+[credential "https://gist.github.com"]
+    helper =
+    helper = !/opt/homebrew/bin/gh auth git-credential

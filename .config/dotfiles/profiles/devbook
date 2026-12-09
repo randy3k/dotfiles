@@ -1,0 +1,14 @@
+/.local/bin/dot
+/.config/dotfiles/
+/.Rprofile
+/.aliases
+/.bashrc.d/
+/.profile.d/
+/.gitconfig
+/.gitignore
+/.lintr
+/.screenrc
+/.tmux.conf
+/.vcs_prompt.sh
+/.zprofile
+/.zshrc
