@@ -104,6 +104,7 @@ cmd_profile() {
             dot_git config --local core.sparseCheckoutCone false
             dot_git config --local dotfiles.profile "$action"
             mkdir -p "$DOTFILES_DIR/info"
+            rm -f "$DOTFILES_DIR/info/sparse-checkout"
             cp "$profile_file" "$DOTFILES_DIR/info/sparse-checkout"
             (cd "$HOME" && dot_git read-tree -mu HEAD)
             echo "Switched dotfiles profile to '$action'."

@@ -127,6 +127,7 @@ dot_git fetch origin
 
 # Write sparse-checkout directly from origin/$BRANCH (works before initial checkout).
 mkdir -p "$DOTFILES_DIR/info"
+rm -f "$DOTFILES_DIR/info/sparse-checkout"
 if ! dot_git show "origin/$BRANCH:.config/dotfiles/profiles/$PROFILE" > "$DOTFILES_DIR/info/sparse-checkout"; then
     echo "Error: profile '$PROFILE' not found on origin/$BRANCH." >&2
     exit 1
